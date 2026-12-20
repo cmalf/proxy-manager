@@ -1,0 +1,13 @@
+{
+    "name": "proxy-manager",
+    "version": "1.0.0",
+    "description": "Local web app to manage, check and auto-group proxies by country.",
+    "type": "module",
+    "scripts": {
+        "start": "node server.mjs"
+    },
+    "author": "cmalf",
+    "engines": {
+        "node": ">=18"
+    }
+}

@@ -1,0 +1,8 @@
+# Proxy data (credentials!) — never commit
+proxy/
+*.txt
+*.bak
+.proxy-manager-state.json
+.port
+node_modules/
+

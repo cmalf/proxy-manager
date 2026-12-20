@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proxy Manager</title>
+<style>
+  :root {
+    --bg: #121619; --surface: #1b2026; --surface2: #222a32;
+    --ink: #edeff1; --muted: #9aa5b0; --border: #2a323a;
+    --accent: #5eead4; --accent-dim: #134e4a;
+    --green: #4ade80; --red: #f87171; --amber: #fbbf24; --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 12px 18px;
+    border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  header h1 { font-size: 17px; letter-spacing: .3px; }
+  header h1 span { color: var(--accent); }
+  header .sub { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .dot.off { background: var(--red); }
+  #app { flex: 1; display: flex; min-height: 0; }
+  /* ---- sidebar ---- */
+  aside {
+    width: 280px; min-width: 240px; border-right: 1px solid var(--border);
+    background: var(--surface); display: flex; flex-direction: column; overflow: hidden;
+  }
+  aside .side-head { padding: 12px; border-bottom: 1px solid var(--border); }
+  aside .side-head input {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font-size: 13px; outline: none;
+  }
+  aside .side-head input:focus { border-color: var(--accent); }
+  #fileList { flex: 1; overflow-y: auto; padding: 6px 0 12px; }
+  .group { padding: 10px 12px 2px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; }
+  .file-row {
+    display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+    padding: 8px 12px; background: none; border: none; color: var(--ink);
+    cursor: pointer; font-size: 13px; border-left: 3px solid transparent;
+  }
+  .file-row:hover { background: var(--surface2); }
+  .file-row.active { background: var(--surface2); border-left-color: var(--accent); }
+  .file-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-row .cnt { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .badge {
+    display: inline-block; min-width: 28px; text-align: center; padding: 1px 6px;
+    border-radius: 6px; background: var(--accent-dim); color: var(--accent);
+    font-size: 11px; font-weight: 700;
+  }
+  .side-foot { padding: 12px; border-top: 1px solid var(--border); }
+  /* ---- main ---- */
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  #mainHead { padding: 16px 20px 10px; border-bottom: 1px solid var(--border); }
+  #mainHead h2 { font-size: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  #mainHead .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .stats { display: flex; gap: 18px; margin-top: 10px; flex-wrap: wrap; }
+  .stat b { font-size: 18px; }
+  .stat span { color: var(--muted); font-size: 12px; display: block; }
+  .stat .ok { color: var(--green); } .stat .bad { color: var(--red); }
+  .toolbar {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 12px 20px; border-bottom: 1px solid var(--border);
+  }
+  button, .btn {
+    padding: 7px 13px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface2); color: var(--ink); font-size: 13px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); color: #04211d; border-color: var(--accent); font-weight: 700; }
+  button.danger { border-color: #7f1d1d; color: var(--red); }
+  button.danger:hover { border-color: var(--red); }
+  .check-opt { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-left: 4px; }
+  .check-opt input { accent-color: var(--accent); }
+  #progressWrap { padding: 0 20px; }
+  #progress { height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; margin-top: 10px; display: none; }
+  #progressBar, #importProgressBar { height: 100%; width: 0%; background: var(--accent); transition: width .2s; }
+  #progressText { font-size: 12px; color: var(--muted); margin-top: 5px; display: none; }
+  #tableWrap { flex: 1; overflow: auto; padding: 8px 20px 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: -8px; background: var(--bg); }
+  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill.alive { background: #14532d; color: var(--green); }
+  .pill.dead { background: #450a0a; color: var(--red); }
+  .pill.idle { background: var(--surface2); color: var(--muted); }
+  .pill.checking { background: #1e3a5f; color: var(--blue); }
+  .ms-good { color: var(--green); font-weight: 600; }
+  .ms-mid { color: var(--amber); font-weight: 600; }
+  .ms-bad { color: var(--red); font-weight: 600; }
+  .rowbtn { padding: 3px 8px; font-size: 12px; border-radius: 6px; margin-right: 4px; }
+  .empty { color: var(--muted); text-align: center; padding: 50px 20px; }
+  textarea {
+    width: 100%; min-height: 320px; padding: 12px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--surface); color: var(--ink);
+    font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; resize: vertical;
+  }
+  textarea:focus { border-color: var(--accent); }
+  input[type=text] {
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); color: var(--ink); font-size: 13px; outline: none;
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+  /* ---- modal ---- */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.6);
+    display: none; align-items: center; justify-content: center; z-index: 50;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    width: 480px; max-width: calc(100vw - 32px); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  }
+  .modal h3 { margin-bottom: 12px; font-size: 16px; }
+  .modal label { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px; }
+  .modal input[type=text], .modal textarea { width: 100%; }
+  .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .modal .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  /* ---- toast ---- */
+  #toasts { position: fixed; bottom: 18px; right: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 99; }
+  .toast {
+    background: var(--surface2); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    padding: 10px 14px; border-radius: 8px; font-size: 13px; max-width: 420px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.4);
+  }
+  .toast.err { border-left-color: var(--red); }
+  .toast.warn { border-left-color: var(--amber); }
+  #importResults { max-height: 240px; overflow-y: auto; margin-top: 10px; display: none;
+    border: 1px solid var(--border); border-radius: 8px; }
+  #importResults table { font-size: 12px; }
+  #importResults th { top: 0; }
+  .pill.invalid, .pill.duplicate { background: #3f2d04; color: var(--amber); }
+  #importSummary { display: none; margin-top: 12px; padding: 12px; border-radius: 8px;
+    background: var(--accent-dim); color: var(--ink); font-size: 13px; }
+  #importSummary b { color: var(--accent); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; }
+  .modal-head h3 { margin-bottom: 0; }
+  #importCloseX { padding: 2px 10px; font-size: 16px; line-height: 1.4; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Proxy <span>Manager</span></h1>
+  <span class="sub" id="serverInfo">…</span>
+  <span class="spacer"></span>
+  <span id="healthDot" class="dot off" title="Server status"></span>
+  <span class="sub" id="healthText">connecting…</span>
+</header>
+
+<div id="app">
+  <aside>
+    <div class="side-head">
+      <input id="fileSearch" type="text" placeholder="Search files… (e.g. us, jp)" autocomplete="off">
+    </div>
+    <div id="fileList"></div>
+    <div class="side-foot">
+      <button class="primary" id="btnImport" style="width:100%;margin-bottom:8px">⇪ Import mixed proxies</button>
+      <button id="btnNewFile" style="width:100%">+ New proxy file</button>
+    </div>
+  </aside>
+
+  <main>
+    <div id="mainHead">
+      <h2 id="fileTitle">Select a proxy file</h2>
+      <div class="meta" id="fileMeta">Pick a file on the left to see its contents, or create a new one.</div>
+      <div class="stats" id="fileStats"></div>
+    </div>
+    <div class="toolbar" id="toolbar" style="display:none">
+      <button class="primary" id="btnCheck">▶ Check all</button>
+      <button id="btnCheckAll">Check all files</button>
+      <label class="check-opt" title="Dead proxies are removed from the file right away (.bak backup + dead-*.txt archive are kept)">
+        <input type="checkbox" id="autoRemove" checked> Auto-remove dead proxies
+      </label>
+      <span style="flex:1"></span>
+      <button id="btnAdd">+ Add proxies</button>
+      <button id="btnEdit">Edit file</button>
+      <button id="btnRename">Rename</button>
+      <button class="danger" id="btnDeleteFile">Delete file</button>
+    </div>
+    <div id="progressWrap">
+      <div id="progress"><div id="progressBar"></div></div>
+      <div id="progressText"></div>
+    </div>
+    <div id="tableWrap">
+      <div class="empty">No file selected yet.<br>.txt files in the <code>proxy/</code> folder are grouped by country in the left panel.</div>
+    </div>
+  </main>
+</div>
+
+<!-- modal: new file -->
+<div class="overlay" id="modalNewFile">
+  <div class="modal">
+    <h3>New proxy file</h3>
+    <label>File name</label>
+    <input type="text" id="newFileName" placeholder="sg.txt" autocomplete="off">
+    <label>Contents (one proxy per line, may be empty)</label>
+    <textarea id="newFileContent" style="min-height:140px" placeholder="http://user:pass@host:port&#10;host:port:user:pass&#10;socks5://host:port"></textarea>
+    <div class="hint">Name files by country: <code>us.txt</code>, <code>id.txt</code>, <code>sg.txt</code>. All common proxy formats are accepted. Or use <b>Import mixed proxies</b> and let the app sort them by country for you.</div>
+    <div class="actions">
+      <button id="newFileCancel">Cancel</button>
+      <button class="primary" id="newFileSave">Create file</button>
+    </div>
+  </div>
+</div>
+
+<!-- modal: add proxies -->
+<div class="overlay" id="modalAdd">
+  <div class="modal">
+    <h3>Add proxies to <span id="addFileName"></span></h3>
+    <label>Proxies (one per line)</label>
+    <textarea id="addContent" style="min-height:140px" placeholder="http://user:pass@host:port"></textarea>
+    <div class="hint" id="addHint"></div>
+    <div class="actions">
+      <button id="addCancel">Cancel</button>
+      <button class="primary" id="addSave">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- modal: import mixed -->
+<div class="overlay" id="modalImport">
+  <div class="modal" style="width:560px">
+    <div class="modal-head">
+      <h3>Import mixed proxies</h3>
+      <button id="importCloseX" title="Close" aria-label="Close">✕</button>
+    </div>
+    <label>Paste proxies from any countries (one per line, any format)</label>
+    <textarea id="importContent" style="min-height:150px" placeholder="http://user:pass@host:port&#10;host:port:user:pass&#10;user:pass@host:port&#10;socks5://host:port&#10;host:port"></textarea>
+    <div class="hint">Each proxy is checked, then saved automatically into its country file
+      (<code>us.txt</code>, <code>id.txt</code>, …). Dead, duplicate and invalid lines are reported below, not saved.</div>
+    <div id="importProgressWrap" style="display:none">
+      <div id="progress" style="display:block"><div id="importProgressBar"></div></div>
+      <div id="importProgress" class="hint" style="margin-top:6px"></div>
+    </div>
+    <div id="importResults"></div>
+    <div id="importSummary"></div>
+    <div class="actions">
+      <button id="importClose">Close</button>
+      <button class="primary" id="importSave">Check &amp; sort by country</button>
+    </div>
+  </div>
+</div>
+
+<!-- modal: rename -->
+<div class="overlay" id="modalRename">
+  <div class="modal">
+    <h3>Rename file</h3>
+    <label>New name</label>
+    <input type="text" id="renameName" autocomplete="off">
+    <div class="actions">
+      <button id="renameCancel">Cancel</button>
+      <button class="primary" id="renameSave">Rename</button>
+    </div>
+  </div>
+</div>
+
+<!-- modal: confirm -->
+<div class="overlay" id="modalConfirm">
+  <div class="modal">
+    <h3 id="confirmTitle">Are you sure?</h3>
+    <p id="confirmText" style="color:var(--muted)"></p>
+    <div class="actions">
+      <button id="confirmCancel">Cancel</button>
+      <button class="danger" id="confirmOk">Yes, continue</button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const API_TOKEN = "__PROXY_MANAGER_TOKEN__";
+let files = [];
+let currentFile = null;      // currently open file
+let currentLines = [];       // [{index, raw, masked, result}]
+let checking = false;
+let editMode = false;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", "X-Proxy-Manager-Token": API_TOKEN, ...(opts.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+function toast(msg, kind = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + kind;
+  el.textContent = msg;
+  $("#toasts").appendChild(el);
+  setTimeout(() => el.remove(), 6000);
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+function fmtTime(iso) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+function msClass(ms) {
+  if (ms == null) return "";
+  if (ms < 500) return "ms-good";
+  if (ms < 1500) return "ms-mid";
+  return "ms-bad";
+}
+function statusPill(r, isChecking) {
+  if (isChecking) return '<span class="pill checking">checking…</span>';
+  if (!r) return '<span class="pill idle">not checked</span>';
+  if (r.status === "alive") return '<span class="pill alive">Active</span>';
+  return '<span class="pill dead">Dead</span>';
+}
+
+/* ---------- sidebar ---------- */
+async function loadFiles() {
+  try {
+    const data = await api("/api/files");
+    files = data.files;
+    renderFileList();
+    $("#healthDot").classList.remove("off");
+    $("#healthText").textContent = "server running";
+  } catch (e) {
+    $("#healthDot").classList.add("off");
+    $("#healthText").textContent = "server unreachable";
+    toast("Cannot reach the server: " + e.message, "err");
+  }
+}
+function renderFileList() {
+  const q = ($("#fileSearch").value || "").toLowerCase();
+  const groups = {};
+  for (const f of files) {
+    if (q && !(f.name.toLowerCase().includes(q) || (f.countryName || "").toLowerCase().includes(q) || (f.country || "").toLowerCase().includes(q))) continue;
+    const key = f.countryName || "Other";
+    (groups[key] = groups[key] || []).push(f);
+  }
+  const box = $("#fileList");
+  box.innerHTML = "";
+  const keys = Object.keys(groups).sort();
+  if (!keys.length) { box.innerHTML = '<div class="empty">No .txt files</div>'; return; }
+  for (const key of keys) {
+    const g = document.createElement("div");
+    g.className = "group";
+    g.textContent = key;
+    box.appendChild(g);
+    for (const f of groups[key]) {
+      const b = document.createElement("button");
+      b.className = "file-row" + (f.name === currentFile ? " active" : "");
+      const alive = f.alive != null ? ` · ${f.alive}✓` : "";
+      b.innerHTML = `<span class="badge">${esc(f.country || "??")}</span>` +
+        `<span class="nm">${esc(f.name)}</span>` +
+        `<span class="cnt">${f.lines}${alive}</span>`;
+      b.title = f.lastCheck ? `Last checked: ${fmtTime(f.lastCheck)}` : "Never checked";
+      b.onclick = () => openFile(f.name);
+      box.appendChild(b);
+    }
+  }
+}
+
+/* ---------- file detail ---------- */
+async function openFile(name) {
+  currentFile = name;
+  editMode = false;
+  await loadFiles();
+  const data = await api(`/api/files/${encodeURIComponent(name)}`);
+  currentLines = data.lines;
+  const f = files.find((x) => x.name === name) || {};
+  $("#fileTitle").innerHTML = `${esc(name)} <span class="badge">${esc(data.country || "??")}</span>`;
+  $("#fileMeta").textContent = `Country: ${data.country ? (f.countryName || data.country) : "not detected"} · ${currentLines.length} proxies · Last checked: ${fmtTime(f.lastCheck)}`;
+  $("#toolbar").style.display = "flex";
+  renderStats();
+  renderTable();
+}
+function renderStats() {
+  const rs = currentLines.map((l) => l.result).filter(Boolean);
+  const alive = rs.filter((r) => r.status === "alive").length;
+  const dead = rs.filter((r) => r.status === "dead").length;
+  const aliveMs = rs.filter((r) => r.status === "alive" && r.ms != null).map((r) => r.ms);
+  const avg = aliveMs.length ? Math.round(aliveMs.reduce((a, b) => a + b, 0) / aliveMs.length) : null;
+  $("#fileStats").innerHTML =
+    `<div class="stat"><b>${currentLines.length}</b><span>Total proxies</span></div>` +
+    `<div class="stat"><b class="ok">${alive}</b><span>Active</span></div>` +
+    `<div class="stat"><b class="bad">${dead}</b><span>Dead</span></div>` +
+    `<div class="stat"><b>${avg != null ? avg + " ms" : "—"}</b><span>Avg. active ping</span></div>`;
+}
+function renderTable() {
+  const wrap = $("#tableWrap");
+  if (editMode) {
+    wrap.innerHTML =
+      `<p style="color:var(--muted);margin-bottom:8px">Edit <b>${esc(currentFile)}</b> — one proxy per line. Empty lines &amp; duplicates are cleaned up on save. The old version is kept as <code>.bak</code>.</p>` +
+      `<textarea id="editArea">${esc(currentLines.map((l) => l.raw).join("\n"))}</textarea>` +
+      `<div style="display:flex;gap:8px;margin-top:10px">
+        <button class="primary" id="editSave">Save</button>
+        <button id="editCancel">Cancel</button>
+      </div>`;
+    $("#editSave").onclick = saveEdit;
+    $("#editCancel").onclick = () => { editMode = false; renderTable(); };
+    return;
+  }
+  if (!currentLines.length) {
+    wrap.innerHTML = '<div class="empty">This file is empty.<br>Use the "+ Add proxies" button to fill it.</div>';
+    return;
+  }
+  let html = `<table><thead><tr>
+    <th style="width:34px">#</th><th>Proxy</th><th>Status</th><th>Ping</th>
+    <th>Exit IP</th><th>Location</th><th>ISP / Org</th><th></th>
+  </tr></thead><tbody>`;
+  for (const l of currentLines) {
+    const r = l.result;
+    const loc = r && r.status === "alive"
+      ? esc([r.city, r.country].filter(Boolean).join(", ") || "—")
+      : (r ? esc(r.error || "—") : "—");
+    html += `<tr data-idx="${l.index}">
+      <td>${l.index + 1}</td>
+      <td class="mono">${esc(l.masked)}</td>
+      <td>${statusPill(r)}</td>
+      <td class="${msClass(r ? r.ms : null)}">${r && r.ms != null ? r.ms + " ms" : "—"}</td>
+      <td class="mono">${r && r.ip ? esc(r.ip) : "—"}</td>
+      <td>${loc}</td>
+      <td>${r && (r.isp || r.org) ? esc(r.isp || r.org) : "—"}</td>
+      <td style="white-space:nowrap">
+        <button class="rowbtn" data-act="copy" data-idx="${l.index}">Copy</button>
+        <button class="rowbtn" data-act="test" data-idx="${l.index}">Check</button>
+        <button class="rowbtn" data-act="del" data-idx="${l.index}">Delete</button>
+      </td>
+    </tr>`;
+  }
+  html += "</tbody></table>";
+  wrap.innerHTML = html;
+  wrap.querySelectorAll("[data-act]").forEach((b) => {
+    b.onclick = () => rowAction(b.dataset.act, parseInt(b.dataset.idx, 10));
+  });
+}
+async function rowAction(act, idx) {
+  const line = currentLines.find((l) => l.index === idx);
+  if (!line) return;
+  if (act === "copy") {
+    try { await navigator.clipboard.writeText(line.raw); toast("Proxy copied (full URL)."); }
+    catch { toast("Could not copy to clipboard.", "err"); }
+  } else if (act === "test") {
+    line.result = null;
+    renderTable();
+    const row = document.querySelector(`tr[data-idx="${idx}"] td:nth-child(3)`);
+    if (row) row.innerHTML = statusPill(null, true);
+    try {
+      const r = await api(`/api/check-one?url=${encodeURIComponent(line.raw)}`);
+      line.result = r;
+      renderTable(); renderStats();
+    } catch (e) { toast("Check failed: " + e.message, "err"); renderTable(); }
+  } else if (act === "del") {
+    openConfirm("Delete this proxy?", line.masked, async () => {
+      await api(`/api/files/${encodeURIComponent(currentFile)}/lines/${idx}`, { method: "DELETE" });
+      toast("Proxy removed from the file.");
+      openFile(currentFile);
+    });
+  }
+}
+async function saveEdit() {
+  const content = $("#editArea").value;
+  try {
+    const r = await api(`/api/files/${encodeURIComponent(currentFile)}`, {
+      method: "PUT", body: JSON.stringify({ content }),
+    });
+    toast(`Saved: ${r.lines} proxies${r.invalid ? ` (${r.invalid} invalid lines kept as-is)` : ""}.`);
+    editMode = false;
+    openFile(currentFile);
+  } catch (e) { toast("Save failed: " + e.message, "err"); }
+}
+
+/* ---------- checks (SSE) ---------- */
+function setProgress(done, total, text) {
+  const p = $("#progress"), t = $("#progressText");
+  if (total == null) { p.style.display = "none"; t.style.display = "none"; return; }
+  p.style.display = "block"; t.style.display = "block";
+  $("#progressBar").style.width = Math.round((done / Math.max(total, 1)) * 100) + "%";
+  t.textContent = text;
+}
+function runCheck(url, onFileStart) {
+  return new Promise((resolve, reject) => {
+    const es = new EventSource(url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(API_TOKEN));
+    let total = 0, doneCount = 0, curFile = "";
+    let summary = { alive: 0, dead: 0, removed: 0 };
+    es.onmessage = (ev) => {
+      const d = JSON.parse(ev.data);
+      if (d.type === "file-start") {
+        curFile = d.file; total = d.total; doneCount = 0;
+        setProgress(0, total, `Checking ${d.file} (0/${d.total})…`);
+        if (onFileStart) onFileStart(d.file);
+      } else if (d.type === "result") {
+        doneCount++;
+        setProgress(doneCount, total, `Checking ${d.file} (${doneCount}/${total})…`);
+        if (d.file === currentFile) {
+          const line = currentLines.find((l) => l.index === d.index);
+          if (line) {
+            line.result = d;
+            const row = document.querySelector(`tr[data-idx="${d.index}"]`);
+            if (row) {
+              const cells = row.children;
+              cells[2].innerHTML = statusPill(d);
+              cells[3].textContent = d.ms != null ? d.ms + " ms" : "—";
+              cells[3].className = msClass(d.ms);
+              cells[4].textContent = d.ip || "—";
+              cells[5].textContent = d.status === "alive"
+                ? [d.city, d.country].filter(Boolean).join(", ") || "—"
+                : (d.error || "—");
+              cells[6].textContent = d.isp || d.org || "—";
+            }
+          }
+          renderStats();
+        }
+      } else if (d.type === "file-done") {
+        if (d.removed > 0) toast(`${d.file}: ${d.removed} dead proxies removed (archived in dead-${d.file}).`, "warn");
+      } else if (d.type === "done") {
+        summary = d;
+        es.close();
+        setProgress(0, null);
+        resolve(summary);
+      }
+    };
+    es.onerror = () => { es.close(); reject(new Error("Check connection lost")); };
+  });
+}
+async function checkCurrent() {
+  if (!currentFile || checking) return;
+  checking = true; setButtons(false);
+  try {
+    const autoRemove = $("#autoRemove").checked ? "1" : "0";
+    const s = await runCheck(`/api/check?file=${encodeURIComponent(currentFile)}&autoRemove=${autoRemove}`);
+    toast(`Done: ${s.alive} active, ${s.dead} dead${s.removed ? `, ${s.removed} removed` : ""}.`);
+    await openFile(currentFile);
+  } catch (e) { toast("Check failed: " + e.message, "err"); }
+  checking = false; setButtons(true);
+}
+async function checkAll() {
+  if (checking) return;
+  checking = true; setButtons(false);
+  try {
+    const autoRemove = $("#autoRemove").checked ? "1" : "0";
+    const s = await runCheck(`/api/check-all?autoRemove=${autoRemove}`);
+    toast(`All files done: ${s.alive} active, ${s.dead} dead${s.removed ? `, ${s.removed} removed` : ""}.`);
+    await loadFiles();
+    if (currentFile) await openFile(currentFile);
+  } catch (e) { toast("Check failed: " + e.message, "err"); }
+  checking = false; setButtons(true);
+}
+function setButtons(on) {
+  ["btnCheck", "btnCheckAll", "btnAdd", "btnEdit", "btnRename", "btnDeleteFile"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !on;
+  });
+}
+
+/* ---------- modal ---------- */
+let confirmFn = null;
+function openModal(id) { $(id).classList.add("open"); }
+function closeModal(id) { $(id).classList.remove("open"); }
+function openConfirm(title, text, fn) {
+  $("#confirmTitle").textContent = title;
+  $("#confirmText").textContent = text;
+  confirmFn = fn;
+  openModal("#modalConfirm");
+}
+$("#confirmCancel").onclick = () => closeModal("#modalConfirm");
+$("#confirmOk").onclick = async () => {
+  closeModal("#modalConfirm");
+  if (confirmFn) { const f = confirmFn; confirmFn = null; await f(); }
+};
+
+/* ---------- import mixed (streamed POST) ---------- */
+let importing = false;
+function importOutcomePill(d) {
+  if (d.duplicate) return '<span class="pill duplicate">Duplicate</span>';
+  if (d.status === "alive") return '<span class="pill alive">Active → ' + esc(d.file || "") + '</span>';
+  if (d.status === "invalid") return '<span class="pill invalid">Invalid format</span>';
+  return '<span class="pill dead">Dead</span>';
+}
+async function importMixed() {
+  const content = $("#importContent").value;
+  if (!content.trim()) { toast("Paste some proxies first.", "err"); return; }
+  if (importing) return;
+  importing = true;
+  const btn = $("#importSave"), closeBtn = $("#importClose"), closeX = $("#importCloseX");
+  const area = $("#importContent"), prog = $("#importProgress");
+  const resultsBox = $("#importResults"), summaryBox = $("#importSummary");
+  btn.disabled = true; btn.textContent = "Checking…";
+  closeBtn.disabled = true; closeX.disabled = true; area.disabled = true;
+  summaryBox.style.display = "none"; summaryBox.innerHTML = "";
+  resultsBox.style.display = "block";
+  resultsBox.innerHTML = "<table><thead><tr><th>#</th><th>Proxy</th><th>Result</th><th>Detail</th></tr></thead><tbody></tbody></table>";
+  const tbody = resultsBox.querySelector("tbody");
+  $("#importProgressWrap").style.display = "block";
+  $("#importProgressBar").style.width = "0%";
+  prog.textContent = "Starting…";
+  let doneCount = 0, total = 0, summary = null;
+  const rows = new Map();
+  const setProgress = () => {
+    $("#importProgressBar").style.width =
+      Math.round((doneCount / Math.max(total, 1)) * 100) + "%";
+    prog.textContent = `Checking… ${doneCount}/${total} lines`;
+  };
+  try {
+    const res = await fetch("/api/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Proxy-Manager-Token": API_TOKEN },
+      body: JSON.stringify({ content }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split("\n\n");
+      buffer = chunks.pop();
+      for (const chunk of chunks) {
+        if (!chunk.startsWith("data: ")) continue;
+        const d = JSON.parse(chunk.slice(6));
+        if (d.type === "start") {
+          total = d.total;
+          for (const line of d.lines || []) {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `<td>${line.index + 1}</td><td class="mono">${esc(line.masked)}</td>` +
+              `<td>${line.outcome === "invalid"
+                  ? '<span class="pill invalid">Invalid format</span>'
+                  : line.outcome === "duplicate"
+                    ? '<span class="pill checking">duplicate — checking…</span>'
+                    : '<span class="pill checking">checking…</span>'}</td><td>—</td>`;
+            tbody.appendChild(tr);
+            rows.set(line.index, tr);
+          }
+          setProgress();
+        } else if (d.type === "result") {
+          doneCount++;
+          setProgress();
+          const tr = rows.get(d.index);
+          if (tr) {
+            tr.children[2].innerHTML = importOutcomePill(d);
+            tr.children[3].textContent = d.status === "alive"
+              ? [d.ip, d.city, d.country, d.ms != null ? d.ms + " ms" : ""].filter(Boolean).join(" · ")
+                + (d.duplicate ? " (same proxy as another line — saved once)" : "")
+              : (d.error || "—");
+          }
+        } else if (d.type === "done") {
+          summary = d;
+        }
+      }
+    }
+    if (summary) {
+      const groups = Object.entries(summary.byCountry)
+        .map(([cc, n]) => `${cc}.txt: ${n}`).join(", ");
+      prog.textContent = `Finished — ${total}/${total} lines checked.`;
+      $("#importProgressBar").style.width = "100%";
+      summaryBox.style.display = "block";
+      summaryBox.innerHTML =
+        `<b>✓ Done.</b> ${summary.alive} active, ${summary.dead} dead, ` +
+        `${summary.duplicates || 0} duplicates, ${summary.invalid} invalid. ` +
+        `Saved ${summary.saved} new proxies` +
+        (groups ? ` into <b>${esc(groups)}</b>` : "") +
+        `. Dead/duplicate/invalid lines were not saved. ` +
+        `You can close this dialog now — the file list is already updated.`;
+      toast(`Import done: ${summary.saved} saved${groups ? ` — ${groups}` : ""}.`);
+      await loadFiles();
+      if (currentFile) await openFile(currentFile);
+    } else {
+      prog.textContent = "Import ended without a summary — check the file list.";
+      await loadFiles();
+    }
+  } catch (e) {
+    prog.textContent = "Import failed: " + e.message;
+    summaryBox.style.display = "block";
+    summaryBox.innerHTML = `<b>Import failed:</b> ${esc(e.message)}`;
+    toast("Import failed: " + e.message, "err");
+  }
+  importing = false;
+  btn.disabled = false; btn.textContent = "Check & sort by country";
+  closeBtn.disabled = false; closeX.disabled = false; area.disabled = false;
+  closeBtn.focus();
+}
+function closeImport() {
+  if (importing) { toast("Import is still running — wait for it to finish.", "warn"); return; }
+  closeModal("#modalImport");
+}
+$("#btnImport").onclick = () => {
+  $("#importContent").value = "";
+  $("#importProgress").textContent = "";
+  $("#importProgressWrap").style.display = "none";
+  $("#importResults").style.display = "none";
+  $("#importResults").innerHTML = "";
+  $("#importSummary").style.display = "none";
+  $("#importSummary").innerHTML = "";
+  openModal("#modalImport");
+};
+$("#importClose").onclick = closeImport;
+$("#importCloseX").onclick = closeImport;
+$("#importSave").onclick = importMixed;
+
+/* ---------- wire up ---------- */
+$("#fileSearch").addEventListener("input", renderFileList);
+$("#btnCheck").onclick = checkCurrent;
+$("#btnCheckAll").onclick = checkAll;
+$("#btnAdd").onclick = () => {
+  if (!currentFile) return;
+  $("#addFileName").textContent = currentFile;
+  $("#addContent").value = "";
+  $("#addHint").textContent = "Paste one proxy per line, any common format. Passwords are never shown in the table, but are stored as-is in the file.";
+  openModal("#modalAdd");
+};
+$("#addCancel").onclick = () => closeModal("#modalAdd");
+$("#addSave").onclick = async () => {
+  const content = $("#addContent").value;
+  if (!content.trim()) { toast("Paste some proxies first.", "err"); return; }
+  try {
+    const r = await api(`/api/files/${encodeURIComponent(currentFile)}/lines`, {
+      method: "POST", body: JSON.stringify({ content }),
+    });
+    closeModal("#modalAdd");
+    toast(`${r.added} proxies added (total ${r.lines})${r.invalid ? `, ${r.invalid} invalid lines skipped` : ""}.`);
+    openFile(currentFile);
+  } catch (e) { toast("Add failed: " + e.message, "err"); }
+};
+$("#btnEdit").onclick = () => { if (!currentFile) return; editMode = true; renderTable(); };
+$("#btnRename").onclick = () => {
+  if (!currentFile) return;
+  $("#renameName").value = currentFile;
+  openModal("#modalRename");
+};
+$("#renameCancel").onclick = () => closeModal("#modalRename");
+$("#renameSave").onclick = async () => {
+  const to = $("#renameName").value.trim();
+  if (!to || to === currentFile) { closeModal("#modalRename"); return; }
+  try {
+    await api(`/api/files/${encodeURIComponent(currentFile)}/rename`, {
+      method: "POST", body: JSON.stringify({ name: to }),
+    });
+    closeModal("#modalRename");
+    toast(`File renamed to ${to}.`);
+    currentFile = to;
+    await loadFiles(); openFile(to);
+  } catch (e) { toast("Rename failed: " + e.message, "err"); }
+};
+$("#btnDeleteFile").onclick = () => {
+  if (!currentFile) return;
+  openConfirm("Delete this file?", `${currentFile} will be moved to the Trash (you can restore it from there).`, async () => {
+    await api(`/api/files/${encodeURIComponent(currentFile)}`, { method: "DELETE" });
+    toast(`File ${currentFile} moved to Trash.`);
+    currentFile = null;
+    $("#toolbar").style.display = "none";
+    $("#fileTitle").textContent = "Select a proxy file";
+    $("#fileMeta").textContent = "Pick a file on the left to see its contents, or create a new one.";
+    $("#fileStats").innerHTML = "";
+    $("#tableWrap").innerHTML = '<div class="empty">No file selected yet.</div>';
+    loadFiles();
+  });
+};
+$("#btnNewFile").onclick = () => {
+  $("#newFileName").value = "";
+  $("#newFileContent").value = "";
+  openModal("#modalNewFile");
+};
+$("#newFileCancel").onclick = () => closeModal("#modalNewFile");
+$("#newFileSave").onclick = async () => {
+  const name = $("#newFileName").value.trim();
+  const content = $("#newFileContent").value;
+  if (!name) { toast("File name is required.", "err"); return; }
+  try {
+    await api("/api/files", { method: "POST", body: JSON.stringify({ name, content }) });
+    closeModal("#modalNewFile");
+    toast(`File ${name} created.`);
+    await loadFiles(); openFile(name);
+  } catch (e) { toast("Could not create file: " + e.message, "err"); }
+};
+document.querySelectorAll(".overlay").forEach((o) => {
+  o.addEventListener("click", (e) => {
+    if (e.target !== o) return;
+    if (o.id === "modalImport" && importing) {
+      toast("Import is still running — wait for it to finish.", "warn");
+      return;
+    }
+    o.classList.remove("open");
+  });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll(".overlay.open").forEach((o) => {
+    if (o.id === "modalImport" && importing) return;
+    o.classList.remove("open");
+  });
+});
+
+/* ---------- init ---------- */
+(async () => {
+  try {
+    const h = await api("/api/health");
+    $("#serverInfo").textContent = `proxy folder: ${h.dir} · IP check via ${h.checkHost}`;
+  } catch { /* health is handled in loadFiles */ }
+  loadFiles();
+})();
+</script>
+</body>
+</html>
