@@ -118,3 +118,7 @@ proxy-manager/
   is not your proxies.
 - **Checking is slow** — 10 second timeout per proxy; a file with 50 proxies
   is checked 5 at a time, so roughly 1–2 minutes if many are dead/timing out.
+
+## Proxy Recommendations
+
+This tool works with any standard HTTP/SOCKS5 proxy provider. If you don't have one set up yet for testing or production, I've had a good experience with **[Proxies.fo](https://app.proxies.fo/sign-up?ref=8b1abd0f-c734-1602-5985-612caedf4c7b)**—their residential, ISP, mobile, and datacenter proxies integrate smoothly out of the box.
